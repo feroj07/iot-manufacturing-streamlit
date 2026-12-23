@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import random
 import time
@@ -21,36 +22,144 @@ ASSETS_DIR = ROOT_DIR / "public" / "assets"
 
 CUSTOM_CSS = """
 <style>
+  #MainMenu, header[data-testid="stHeader"], footer {
+    visibility: hidden;
+    height: 0;
+  }
+  .block-container {
+    padding-top: 1.4rem !important;
+    padding-bottom: 2.5rem !important;
+    max-width: 1220px !important;
+  }
   .stApp {
     background-color: #0b132b;
     color: #fde047;
   }
-  h1, h2, h3, h4, p, span, label, div {
-    color: #fde047;
+  h1, h2, h3, h4,
+  .stMarkdown p,
+  .stCaption,
+  [data-testid="stWidgetLabel"] p,
+  [data-testid="stMetricLabel"] p,
+  [data-testid="stMetricValue"],
+  [data-testid="stMetricDelta"] {
+    color: #fde047 !important;
+  }
+  .app-topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #131f3f;
+    border: 1px solid #324a7d;
+    border-radius: 12px;
+    padding: 14px 20px;
+    margin-bottom: 16px;
+  }
+  .pulse-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #facc15;
+    box-shadow: 0 0 10px #facc15;
+    flex-shrink: 0;
   }
   .factory-card {
     background: #131f3f;
     border: 1.5px solid #324a7d;
     border-radius: 14px;
-    padding: 22px;
+    padding: 26px 24px;
     margin-bottom: 12px;
   }
-  .metric-card {
+  .factory-card h3 {
+    margin: 0 0 8px 0;
+    color: #fde047 !important;
+    font-size: 1.25rem;
+  }
+  .factory-card p {
+    margin: 0 0 8px 0;
+    color: #fcd34d !important;
+  }
+  .machines-tbl {
+    width: 100%;
+    border-collapse: collapse;
     background: #131f3f;
     border: 1px solid #324a7d;
     border-radius: 12px;
-    padding: 14px 16px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .machines-tbl th {
+    background: #1c2c54;
+    color: #fcd34d;
+    text-align: left;
+    padding: 10px 12px;
+    font-size: 0.82rem;
+    border-bottom: 1px solid #324a7d;
+  }
+  .machines-tbl td {
+    color: #fde047;
+    padding: 11px 12px;
+    font-size: 0.88rem;
+    border-bottom: 1px solid #253966;
+    vertical-align: top;
+  }
+  .pill-ok {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: rgba(250, 204, 21, 0.16);
+    color: #fde047;
+  }
+  .pill-danger {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: #fee2e2;
+    color: #dc2626;
+  }
+  .pill-muted {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: #1c2c54;
+    color: #fcd34d;
   }
   .stButton > button {
     background-color: #facc15 !important;
-    color: #0b132b !important;
-    font-weight: 700 !important;
     border: none !important;
     border-radius: 8px !important;
   }
+  .stButton > button,
+  .stButton > button p,
+  .stButton > button span,
+  .stButton > button div {
+    color: #0b132b !important;
+    font-weight: 700 !important;
+  }
   .stButton > button:hover {
     background-color: #eab308 !important;
-    color: #0b132b !important;
+  }
+  [data-baseweb="select"] > div {
+    background-color: #131f3f !important;
+    border-color: #324a7d !important;
+    color: #fde047 !important;
+  }
+  [data-baseweb="select"] span,
+  [data-baseweb="select"] div {
+    color: #fde047 !important;
+  }
+  ul[role="listbox"] {
+    background-color: #131f3f !important;
+    border: 1px solid #324a7d !important;
+  }
+  ul[role="listbox"] li,
+  ul[role="listbox"] span {
+    color: #fde047 !important;
   }
 </style>
 """
@@ -389,11 +498,14 @@ def render_machine_photo(photo_filename: str, caption: str) -> None:
         st.info(f"Photo file not found: {photo_filename}")
         return
     if photo_path.suffix.lower() == ".svg":
-        svg_content = photo_path.read_text(encoding="utf-8")
-        st.markdown(svg_content, unsafe_allow_html=True)
+        b64 = base64.b64encode(photo_path.read_bytes()).decode("ascii")
+        st.markdown(
+            f'<img src="data:image/svg+xml;base64,{b64}" style="width:100%; border-radius:10px;" alt="{caption}"/>',
+            unsafe_allow_html=True,
+        )
         st.caption(caption)
     else:
-        st.image(str(photo_path), caption=caption, use_container_width=True)
+        st.image(str(photo_path), caption=caption)
 
 
 def make_bar_chart(labels: list[str], values: list[float], thresholds: list[float] | None, unit: str, title: str):
@@ -466,13 +578,7 @@ if st.session_state.page == "home":
     with col1:
         f = FACTORIES["bottle"]
         st.markdown(
-            f"""
-            <div class="factory-card">
-              <h3>{f['name']}</h3>
-              <p>{f['tagline']}</p>
-              <p style="font-size:0.9rem;">3 Core Machines (DRY-01, INJ-02, BLOW-03)</p>
-            </div>
-            """,
+            f'<div class="factory-card"><h3>{f["name"]}</h3><p>{f["tagline"]}</p><p style="font-size:0.9rem;">3 Core Machines (DRY-01, INJ-02, BLOW-03)</p></div>',
             unsafe_allow_html=True,
         )
         if st.button("Open Bottle Factory →", key="open_bottle", use_container_width=True):
@@ -483,13 +589,7 @@ if st.session_state.page == "home":
     with col2:
         f = FACTORIES["bolts"]
         st.markdown(
-            f"""
-            <div class="factory-card">
-              <h3>{f['name']}</h3>
-              <p>{f['tagline']}</p>
-              <p style="font-size:0.9rem;">3 Core Machines (CUT-01, THREAD-02, HEAT-03)</p>
-            </div>
-            """,
+            f'<div class="factory-card"><h3>{f["name"]}</h3><p>{f["tagline"]}</p><p style="font-size:0.9rem;">3 Core Machines (CUT-01, THREAD-02, HEAT-03)</p></div>',
             unsafe_allow_html=True,
         )
         if st.button("Open Bolt Factory →", key="open_bolts", use_container_width=True):
@@ -534,36 +634,45 @@ elif st.session_state.page == "machines":
             st.session_state.page = "charts"
             st.rerun()
 
-    st.title(active_factory["name"])
-    st.caption(active_factory["tagline"])
+    st.markdown(
+        f'<div class="app-topbar"><div class="pulse-dot"></div><div><div style="font-size:1.25rem;font-weight:700;">{active_factory["name"]}</div><div style="font-size:0.85rem;color:#fcd34d;">{active_factory["tagline"]}</div></div></div>',
+        unsafe_allow_html=True,
+    )
 
     auto_stream = st.toggle("Auto-Stream Live Data (every 1.5s)", value=False)
 
-    # Machines Table
-    table_rows = []
+    # Machines HTML Table matching localhost layout
+    rows_html = []
     for mid, m in st.session_state.machines.items():
         if m["is_hardware_node"] and not m["hardware_live"]:
-            status = "HW STANDBY"
+            pill = '<span class="pill-muted">HW STANDBY</span>'
         elif not m["running"]:
-            status = "STOPPED"
+            pill = '<span class="pill-muted">STOPPED</span>'
         elif m["temp"] > m["safe_temp_max"] or m["vibration"] > m["safe_vib_max"]:
-            status = "HIGH TEMP / SHAKE!"
+            pill = '<span class="pill-danger">HIGH TEMP / SHAKE</span>'
         else:
-            status = "NORMAL"
+            pill = '<span class="pill-ok">NORMAL</span>'
 
-        table_rows.append(
-            {
-                "Machine ID": mid,
-                "Machine Name": m["name"],
-                "Work of the Machine": m["work"],
-                "Temperature (°C)": f"{m['temp']} °C (max {m['safe_temp_max']}°C)",
-                "Shaking (mm/s)": f"{m['vibration']} mm/s (max {m['safe_vib_max']})",
-                "Status": status,
-            }
+        temp_color = "#ef4444" if m["running"] and m["temp"] > m["safe_temp_max"] else "#fde047"
+        vib_color = "#ef4444" if m["running"] and m["vibration"] > m["safe_vib_max"] else "#fde047"
+
+        rows_html.append(
+            f'<tr>'
+            f'<td><strong>{m["name"]}</strong><br><small style="color:#fcd34d;">{mid}</small></td>'
+            f'<td>{m["work"]}</td>'
+            f'<td style="color:{temp_color};"><strong>{m["temp"]} °C</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_temp_max"]}°C</small></td>'
+            f'<td style="color:{vib_color};"><strong>{m["vibration"]} mm/s</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_vib_max"]} mm/s</small></td>'
+            f'<td>{pill}</td>'
+            f'</tr>'
         )
 
-    st.subheader("Machines & Their Work (Select a Machine Below to View Its Photo)")
-    st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True)
+    st.subheader("Machines & Their Work")
+    st.markdown(
+        '<table class="machines-tbl"><thead><tr><th>Machine Name</th><th>Work of the Machine</th><th>Temperature (°C)</th><th>Shaking (mm/s)</th><th>Status</th></tr></thead><tbody>'
+        + "".join(rows_html)
+        + '</tbody></table>',
+        unsafe_allow_html=True,
+    )
 
     # Machine Photo & Control Panel (Click button per machine to view photo, spike, or start/stop)
     st.subheader("View Machine Photo & Controls")
@@ -637,7 +746,10 @@ elif st.session_state.page == "charts":
             run_orchestrator("manual_trigger")
             st.rerun()
 
-    st.title(f"Live Bar Charts — {active_factory['name']}")
+    st.markdown(
+        f'<div class="app-topbar"><div class="pulse-dot"></div><div><div style="font-size:1.25rem;font-weight:700;">Live Bar Charts &amp; Orchestrated Warehouse</div><div style="font-size:0.85rem;color:#fcd34d;">{active_factory["name"]} — Real-Time Temperature, Shaking &amp; Gold OEE</div></div></div>',
+        unsafe_allow_html=True,
+    )
     auto_charts = st.toggle("Auto-Update Bar Charts (every 1.5s)", value=False)
 
     mids = list(st.session_state.machines.keys())
