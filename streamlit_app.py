@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 st.set_page_config(
-    page_title="IoT Manufacturing Data Warehouse",
+    page_title="Smart Factory IoT Monitor — Live Temp & Vibration",
     page_icon="🏭",
     layout="wide",
 )
@@ -160,6 +160,11 @@ CUSTOM_CSS = """
   ul[role="listbox"] li,
   ul[role="listbox"] span {
     color: #fde047 !important;
+  }
+  div[role="dialog"] {
+    background-color: #131f3f !important;
+    border: 2px solid #facc15 !important;
+    border-radius: 14px !important;
   }
 </style>
 """
@@ -352,6 +357,7 @@ def init_factory_state(factory_id: str) -> None:
     st.session_state.dlq = []
     st.session_state.orch_runs = []
     st.session_state.selected_photo_id = factory["machines"][0]["id"]
+    st.session_state.photo_modal_open = False
     st.session_state.outage_active = False
     st.session_state.edge_buffer = []
     step_tick()
@@ -556,8 +562,27 @@ if "page" not in st.session_state:
     st.session_state.page = "home"
 if "orch_mode" not in st.session_state:
     st.session_state.orch_mode = "Dagster"
+if "photo_modal_open" not in st.session_state:
+    st.session_state.photo_modal_open = False
 if "machines" not in st.session_state:
     init_factory_state("bottle")
+
+
+@st.dialog("Machine Photo & Live Details")
+def show_machine_photo_dialog(machine_id: str) -> None:
+    m = st.session_state.machines.get(machine_id)
+    if not m:
+        return
+    st.subheader(f"{m['id']} — {m['name']}")
+    st.caption(m["line"])
+    render_machine_photo(m["photo"], m["name"])
+    st.write(m["work"])
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Temperature", f"{m['temp']} °C", f"Max {m['safe_temp_max']}°C")
+    c2.metric("Vibration", f"{m['vibration']} mm/s", f"Max {m['safe_vib_max']} mm/s")
+    c3.metric("Speed", f"{m['rpm']} RPM")
+    if st.button("Close Photo", use_container_width=True):
+        st.rerun()
 
 
 # ==========================================
@@ -565,11 +590,15 @@ if "machines" not in st.session_state:
 # ==========================================
 if st.session_state.page == "home":
     st.markdown(
-        "<h1 style='text-align:center;'>Real-Time Streaming Ingestion & Workflow Orchestration</h1>",
+        "<h1 style='text-align:center; margin-bottom:4px;'>Smart Factory IoT Monitor</h1>",
         unsafe_allow_html=True,
     )
     st.markdown(
-        "<p style='text-align:center; font-size:1.05rem;'>Select a Factory to View Its Machines</p>",
+        "<p style='text-align:center; font-size:1.05rem; color:#fcd34d;'>Real-Time Streaming Ingestion &amp; Workflow Orchestration — Live Machine Temperature &amp; Vibration</p>",
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        "<p style='text-align:center; font-size:0.95rem;'>Select a Factory to View Its Machines</p>",
         unsafe_allow_html=True,
     )
     st.write("")
@@ -635,87 +664,80 @@ elif st.session_state.page == "machines":
             st.rerun()
 
     st.markdown(
-        f'<div class="app-topbar"><div class="pulse-dot"></div><div><div style="font-size:1.25rem;font-weight:700;">{active_factory["name"]}</div><div style="font-size:0.85rem;color:#fcd34d;">{active_factory["tagline"]}</div></div></div>',
+        f'<div class="app-topbar"><div class="pulse-dot"></div><div><div style="font-size:1.25rem;font-weight:700;">Smart Factory IoT Monitor — {active_factory["name"]}</div><div style="font-size:0.85rem;color:#fcd34d;">{active_factory["tagline"]} • Live Temperature &amp; Vibration</div></div></div>',
         unsafe_allow_html=True,
     )
 
-    auto_stream = st.toggle("Auto-Stream Live Data (every 1.5s)", value=False)
+    auto_stream = st.toggle("Live Auto-Update Temperature & Vibration (every 1.5s)", value=True)
 
-    # Machines HTML Table matching localhost layout
-    rows_html = []
-    for mid, m in st.session_state.machines.items():
-        if m["is_hardware_node"] and not m["hardware_live"]:
-            pill = '<span class="pill-muted">HW STANDBY</span>'
-        elif not m["running"]:
-            pill = '<span class="pill-muted">STOPPED</span>'
-        elif m["temp"] > m["safe_temp_max"] or m["vibration"] > m["safe_vib_max"]:
-            pill = '<span class="pill-danger">HIGH TEMP / SHAKE</span>'
-        else:
-            pill = '<span class="pill-ok">NORMAL</span>'
+    @st.fragment(run_every=1.5 if auto_stream else None)
+    def render_live_machines_section() -> None:
+        if auto_stream:
+            step_tick()
+            run_orchestrator("live_auto_stream")
 
-        temp_color = "#ef4444" if m["running"] and m["temp"] > m["safe_temp_max"] else "#fde047"
-        vib_color = "#ef4444" if m["running"] and m["vibration"] > m["safe_vib_max"] else "#fde047"
+        rows_html = []
+        for mid, m in st.session_state.machines.items():
+            if m["is_hardware_node"] and not m["hardware_live"]:
+                pill = '<span class="pill-muted">HW STANDBY</span>'
+            elif not m["running"]:
+                pill = '<span class="pill-muted">STOPPED</span>'
+            elif m["temp"] > m["safe_temp_max"] or m["vibration"] > m["safe_vib_max"]:
+                pill = '<span class="pill-danger">HIGH TEMP / VIBRATION</span>'
+            else:
+                pill = '<span class="pill-ok">NORMAL</span>'
 
-        rows_html.append(
-            f'<tr>'
-            f'<td><strong>{m["name"]}</strong><br><small style="color:#fcd34d;">{mid}</small></td>'
-            f'<td>{m["work"]}</td>'
-            f'<td style="color:{temp_color};"><strong>{m["temp"]} °C</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_temp_max"]}°C</small></td>'
-            f'<td style="color:{vib_color};"><strong>{m["vibration"]} mm/s</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_vib_max"]} mm/s</small></td>'
-            f'<td>{pill}</td>'
-            f'</tr>'
+            temp_color = "#ef4444" if m["running"] and m["temp"] > m["safe_temp_max"] else "#fde047"
+            vib_color = "#ef4444" if m["running"] and m["vibration"] > m["safe_vib_max"] else "#fde047"
+
+            rows_html.append(
+                f'<tr>'
+                f'<td><strong>{m["name"]}</strong><br><small style="color:#fcd34d;">{mid}</small></td>'
+                f'<td>{m["work"]}</td>'
+                f'<td style="color:{temp_color};"><strong>{m["temp"]} °C</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_temp_max"]}°C</small></td>'
+                f'<td style="color:{vib_color};"><strong>{m["vibration"]} mm/s</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_vib_max"]} mm/s</small></td>'
+                f'<td>{pill}</td>'
+                f'</tr>'
+            )
+
+        st.subheader("Machines — Live Temperature & Vibration")
+        st.markdown(
+            '<table class="machines-tbl"><thead><tr><th>Machine Name</th><th>Work of the Machine</th><th>Temperature (°C)</th><th>Vibration / Shaking (mm/s)</th><th>Status</th></tr></thead><tbody>'
+            + "".join(rows_html)
+            + '</tbody></table>',
+            unsafe_allow_html=True,
         )
 
-    st.subheader("Machines & Their Work")
-    st.markdown(
-        '<table class="machines-tbl"><thead><tr><th>Machine Name</th><th>Work of the Machine</th><th>Temperature (°C)</th><th>Shaking (mm/s)</th><th>Status</th></tr></thead><tbody>'
-        + "".join(rows_html)
-        + '</tbody></table>',
-        unsafe_allow_html=True,
-    )
+        if st.session_state.alerts:
+            st.subheader("Recent Overheat / Vibration Alerts")
+            for alert in st.session_state.alerts[:5]:
+                st.error(f"[{alert['time']}] {alert['machineId']} — {alert['message']}")
 
-    # Machine Photo & Control Panel (Click button per machine to view photo, spike, or start/stop)
-    st.subheader("View Machine Photo & Controls")
+    render_live_machines_section()
+
+    # Machine Photo Popup & Control Panel (1-click opens popup modal just like localhost)
+    st.subheader("Open Machine Photo Popup or Control Machine")
     cols = st.columns(len(st.session_state.machines))
     for col, (mid, m) in zip(cols, st.session_state.machines.items()):
         with col:
             st.markdown(f"**{mid}**")
-            if st.button("Show Photo", key=f"photo_{mid}", use_container_width=True):
+            if st.button("📷 View Photo", key=f"photo_{mid}", use_container_width=True):
                 st.session_state.selected_photo_id = mid
+                st.session_state.photo_modal_open = True
+                show_machine_photo_dialog(mid)
             if st.button("Spike", key=f"spike_{mid}", use_container_width=True):
+                st.session_state.photo_modal_open = False
                 m["running"] = True
                 m["fault_ticks"] = 5
                 step_tick()
                 run_orchestrator("manual_spike")
                 st.rerun()
             if st.button("Stop" if m["running"] else "Start", key=f"toggle_{mid}", use_container_width=True):
+                st.session_state.photo_modal_open = False
                 m["running"] = not m["running"]
                 step_tick()
                 run_orchestrator("toggle_machine")
                 st.rerun()
-
-    selected_m = st.session_state.machines[st.session_state.selected_photo_id]
-    with st.container(border=True):
-        p_col, info_col = st.columns([1.3, 1.0], gap="large")
-        with p_col:
-            render_machine_photo(selected_m["photo"], selected_m["name"])
-        with info_col:
-            st.subheader(f"{selected_m['id']} — {selected_m['name']}")
-            st.write(selected_m["work"])
-            st.metric("Live Temperature", f"{selected_m['temp']} °C", f"Max safe: {selected_m['safe_temp_max']} °C")
-            st.metric("Live Shaking", f"{selected_m['vibration']} mm/s", f"Max safe: {selected_m['safe_vib_max']} mm/s")
-            st.metric("Speed", f"{selected_m['rpm']} RPM")
-
-    if st.session_state.alerts:
-        st.subheader("Recent Overheat / Shaking Alerts")
-        for alert in st.session_state.alerts[:5]:
-            st.error(f"[{alert['time']}] {alert['machineId']} — {alert['message']}")
-
-    if auto_stream:
-        time.sleep(1.5)
-        step_tick()
-        run_orchestrator("auto_stream_tick")
-        st.rerun()
 
 
 # ==========================================
@@ -747,39 +769,70 @@ elif st.session_state.page == "charts":
             st.rerun()
 
     st.markdown(
-        f'<div class="app-topbar"><div class="pulse-dot"></div><div><div style="font-size:1.25rem;font-weight:700;">Live Bar Charts &amp; Orchestrated Warehouse</div><div style="font-size:0.85rem;color:#fcd34d;">{active_factory["name"]} — Real-Time Temperature, Shaking &amp; Gold OEE</div></div></div>',
+        f'<div class="app-topbar"><div class="pulse-dot"></div><div><div style="font-size:1.25rem;font-weight:700;">Smart Factory IoT Monitor — Live Bar Charts</div><div style="font-size:0.85rem;color:#fcd34d;">{active_factory["name"]} — Real-Time Temperature, Vibration &amp; Gold OEE</div></div></div>',
         unsafe_allow_html=True,
     )
-    auto_charts = st.toggle("Auto-Update Bar Charts (every 1.5s)", value=False)
+    auto_charts = st.toggle("Live Auto-Update Bar Charts (every 1.5s)", value=True)
 
-    mids = list(st.session_state.machines.keys())
-    temps = [st.session_state.machines[k]["temp"] for k in mids]
-    temp_maxes = [st.session_state.machines[k]["safe_temp_max"] for k in mids]
-    vibs = [st.session_state.machines[k]["vibration"] for k in mids]
-    vib_maxes = [st.session_state.machines[k]["safe_vib_max"] for k in mids]
-    oee_vals = [k["oeePct"] for k in st.session_state.gold_kpis] if st.session_state.gold_kpis else [0.0] * len(mids)
+    @st.fragment(run_every=1.5 if auto_charts else None)
+    def render_live_charts_section() -> None:
+        if auto_charts:
+            step_tick()
+            run_orchestrator("live_auto_charts")
 
-    g1, g2, g3 = st.columns(3)
-    with g1:
-        st.plotly_chart(
-            make_bar_chart(mids, temps, temp_maxes, "°C", "Live Machine Temperature (°C)"),
-            use_container_width=True,
-        )
-    with g2:
-        st.plotly_chart(
-            make_bar_chart(mids, vibs, vib_maxes, " mm/s", "Live Machine Shaking (mm/s)"),
-            use_container_width=True,
-        )
-    with g3:
-        st.plotly_chart(
-            make_bar_chart(mids, oee_vals, None, "%", "Gold Layer OEE Score (%)"),
-            use_container_width=True,
-        )
+        mids = list(st.session_state.machines.keys())
+        temps = [st.session_state.machines[k]["temp"] for k in mids]
+        temp_maxes = [st.session_state.machines[k]["safe_temp_max"] for k in mids]
+        vibs = [st.session_state.machines[k]["vibration"] for k in mids]
+        vib_maxes = [st.session_state.machines[k]["safe_vib_max"] for k in mids]
+        oee_vals = [k["oeePct"] for k in st.session_state.gold_kpis] if st.session_state.gold_kpis else [0.0] * len(mids)
+
+        g1, g2, g3 = st.columns(3)
+        with g1:
+            st.plotly_chart(
+                make_bar_chart(mids, temps, temp_maxes, "°C", "Live Machine Temperature (°C)"),
+                use_container_width=True,
+                key="temp_bar_chart",
+            )
+        with g2:
+            st.plotly_chart(
+                make_bar_chart(mids, vibs, vib_maxes, " mm/s", "Live Machine Vibration (mm/s)"),
+                use_container_width=True,
+                key="vib_bar_chart",
+            )
+        with g3:
+            st.plotly_chart(
+                make_bar_chart(mids, oee_vals, None, "%", "Gold Layer OEE Score (%)"),
+                use_container_width=True,
+                key="oee_bar_chart",
+            )
+
+        left, right = st.columns(2)
+        with left:
+            st.subheader(f"Workflow Orchestrator Steps ({st.session_state.orch_mode})")
+            for idx, step_name in enumerate(ORCHESTRATOR_MODES[st.session_state.orch_mode], start=1):
+                st.markdown(f"- **Step {idx}:** `{step_name}` — `SUCCESS`")
+            if st.session_state.orch_runs:
+                st.dataframe(pd.DataFrame(st.session_state.orch_runs), use_container_width=True, hide_index=True)
+
+        with right:
+            st.subheader("Medallion Warehouse Inspector")
+            tab_gold, tab_silver, tab_bronze, tab_dlq = st.tabs(["Gold OEE", "Silver", "Bronze", "DLQ"])
+            with tab_gold:
+                st.json(st.session_state.gold_kpis)
+            with tab_silver:
+                st.json(st.session_state.silver_rows[-5:])
+            with tab_bronze:
+                st.json(st.session_state.bronze_rows[-5:])
+            with tab_dlq:
+                st.json(st.session_state.dlq[:5])
+
+    render_live_charts_section()
 
     # Extra Fault / DLQ / Wi-Fi Outage Demo Controls
     b1, b2, b3 = st.columns(3)
     with b1:
-        if st.button("Inject Overheat / Shake Spike", use_container_width=True):
+        if st.button("Inject Overheat / Vibration Spike", use_container_width=True):
             first_core = next(mid for mid, m in st.session_state.machines.items() if not m["is_hardware_node"])
             st.session_state.machines[first_core]["fault_ticks"] = 5
             st.session_state.machines[first_core]["running"] = True
@@ -811,29 +864,3 @@ elif st.session_state.page == "charts":
             else:
                 step_tick()
             st.rerun()
-
-    left, right = st.columns(2)
-    with left:
-        st.subheader(f"Workflow Orchestrator Steps ({st.session_state.orch_mode})")
-        for idx, step_name in enumerate(ORCHESTRATOR_MODES[st.session_state.orch_mode], start=1):
-            st.markdown(f"- **Step {idx}:** `{step_name}` — `SUCCESS`")
-        if st.session_state.orch_runs:
-            st.dataframe(pd.DataFrame(st.session_state.orch_runs), use_container_width=True, hide_index=True)
-
-    with right:
-        st.subheader("Medallion Warehouse Inspector")
-        tab_gold, tab_silver, tab_bronze, tab_dlq = st.tabs(["Gold OEE", "Silver", "Bronze", "DLQ"])
-        with tab_gold:
-            st.json(st.session_state.gold_kpis)
-        with tab_silver:
-            st.json(st.session_state.silver_rows[-5:])
-        with tab_bronze:
-            st.json(st.session_state.bronze_rows[-5:])
-        with tab_dlq:
-            st.json(st.session_state.dlq[:5])
-
-    if auto_charts:
-        time.sleep(1.5)
-        step_tick()
-        run_orchestrator("auto_stream_tick")
-        st.rerun()
