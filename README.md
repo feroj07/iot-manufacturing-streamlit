@@ -1,48 +1,47 @@
-# Smart Factory IoT Demo Warehouse
+# Smart Factory IoT Monitor — Streaming Ingestion & Workflow Orchestration
 
 A runnable demonstration of a **Real-Time Streaming Ingestion & Workflow-Orchestrated Data Warehouse** applied to manufacturing IoT telemetry.
 
-## What Is Running Inside This Demo
+## Live Links
+* **GitHub Repository:** https://github.com/feroj07/iot-manufacturing-streamlit
+* **Live Streamlit Deployment:** `<PASTE_YOUR_STREAMLIT_APP_URL_HERE>` *(e.g. `https://your-app.streamlit.app`)*
 
-1. **Simulated Factory Floor (`src/simulator.js`)**
-   - 6 industrial machines (`CNC-01`, `PRESS-02`, `ROBOT-03`, `CONV-04`, `KILN-05`, `PACK-06`) streaming temperature, vibration, RPM, pressure, and power telemetry every second.
-   - Supports start/stop per machine, thermal/vibration fault injection, malformed packet injection, and simulated edge Wi-Fi outage buffering.
+---
 
-2. **Real Physical Sensor Model (`POST /api/ingest`, `hardware/`)**
-   - `ESP32-REAL-01` node accepts live hardware JSON telemetry over HTTP (`POST /api/ingest`).
-   - Ready-to-flash Arduino/ESP32 sketch in `hardware/esp32_iot_sensor.ino` (DHT22 temperature + MPU6050 vibration).
-   - Hardware test script `hardware/test_real_sensor.js` to stream test hardware packets from a terminal.
+## Factories & Machines Included
 
-3. **Live Animation, Video Export & Photos (`public/factoryCanvas.js`, `public/assets/`)**
-   - Interactive 60fps HTML5 Canvas animating all factory machines and live streaming packets through Kafka -> Stream Engine -> Bronze/Silver/Gold -> Orchestrator.
-   - Built-in **Record Animation Video (.webm)** button and visual gallery photos (`smart_factory_warehouse.jpg`, `esp32_real_sensor.jpg`).
+1. **Apex PET Bottle Manufacturing Co.** *(Empty PET Bottles Only — No Water)*
+   - `DRY-01` — PET Resin Pellet Dryer #1
+   - `INJ-02` — Preform Injection Moulder #2
+   - `BLOW-03` — Bottle Blow-Moulding Machine #3
+   - `ESP32-REAL-01` — Optional Physical Sensor Node (`DHT22 + MPU6050`)
 
-4. **Real-Time Stream Engine (`src/streamEngine.js`)**
-   - Partitioned broker simulation (3 partitions hashed by `machineId` with offset tracking).
-   - Schema validator that isolates corrupt messages into `warehouse/dlq/bad_packets.jsonl`.
-   - 12-reading sliding-window calculator + sub-second threshold alerting (`warehouse/alerts/alerts.jsonl`).
-   - Writes raw micro-batches to `warehouse/bronze/YYYY-MM-DD/HH/microbatch_*.jsonl`.
+2. **Nova Precision Bolt & Fastener Works** *(Steel Bolt & Nut Manufacturing)*
+   - `CUT-01` — Steel Wire Cutter & Header #1
+   - `THREAD-02` — Thread Rolling Machine #2
+   - `HEAT-03` — Induction Tempering Furnace #3
+   - `ESP32-REAL-01` — Optional Physical Sensor Node (`DHT22 + MPU6050`)
 
-3. **Workflow Orchestrator & Medallion Lakehouse (`src/orchestrator.js`)**
-   - Switchable conceptual view between **Dagster**, **Prefect**, and **Apache Airflow**.
-   - Runs automatically every 15 seconds (or immediately on manual trigger / edge outage reconnect backfill):
-     1. **Sense Bronze Partitions**
-     2. **Compact Small Micro-Files** (`microbatch_*.jsonl` -> `compacted.jsonl`)
-     3. **Build Silver Layer** (deduplicate + enrich with machine line/part/operator metadata into `warehouse/silver/`)
-     4. **Build Gold Layer** (compute Availability, Performance, Quality, and **OEE** into `warehouse/gold/machine_kpis.json`)
-     5. **Quality Gate** (reporting completeness & DLQ ratio)
-     6. **Adaptive ML Baselines** (updates dynamic thresholds back into the Stream Engine)
+---
+
+## Application Pages
+
+1. **Page 1 — Factory Selector:** Choose the Bottle Manufacturing Factory or Bolt & Fastener Factory.
+2. **Page 2 — Live Machines Monitor:** Displays each machine's name, work description, live **Temperature (°C)**, live **Vibration / Shaking (mm/s)**, status, fault controls, and clickable **Machine Photo Popup**.
+3. **Page 3 — Live Bar Charts & Orchestrated Warehouse:** Real-time bar charts (**Temperature**, **Vibration**, **Gold OEE %**), switchable **Dagster / Prefect / Apache Airflow** workflow steps, and **Medallion (`Bronze → Silver → Gold` & `DLQ`)** inspector.
+
+---
 
 ## How to Deploy on Streamlit Community Cloud (Python)
 
-1. Push `streamlit_app.py`, `requirements.txt`, `.streamlit/config.toml`, and `public/assets/` to a GitHub repository.
-2. Go to **https://share.streamlit.io**, click **New app**, select your repository/branch, and set **Main file path** to `streamlit_app.py`.
+1. Push `streamlit_app.py`, `requirements.txt`, `.streamlit/config.toml`, `public/assets/`, and `README.md` to GitHub.
+2. Go to **https://share.streamlit.io**, click **New app**, select `feroj07/iot-manufacturing-streamlit` (`main`), and set **Main file path** to `streamlit_app.py`.
 3. Click **Deploy!**
 
 ## How to Run Locally (Node.js)
 
 ```bash
-npm start
+node src/server.js
 ```
 
-Then open **http://localhost:3000** in your browser.
+Then open **http://localhost:3000** in your browser (or double-click `START_APP.bat` on Windows).
