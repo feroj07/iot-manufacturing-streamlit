@@ -1,10 +1,31 @@
-# Smart Factory IoT Monitor — Streaming Ingestion & Workflow Orchestration
+# Smart Factory IoT Monitor — Real-Time Streaming & Workflow Orchestration
 
-A runnable demonstration of a **Real-Time Streaming Ingestion & Workflow-Orchestrated Data Warehouse** applied to manufacturing IoT telemetry.
+A live demonstration of a **Real-Time Streaming Ingestion & Workflow-Orchestrated Data Warehouse** applied to manufacturing IoT telemetry.
 
 ## Live Links
 * **GitHub Repository:** https://github.com/feroj07/iot-manufacturing-streamlit
 * **Live Streamlit Deployment:** `<PASTE_YOUR_STREAMLIT_APP_URL_HERE>` *(e.g. `https://your-app.streamlit.app`)*
+
+---
+
+## Architecture Overview
+
+```text
+[ Factory Machines + ESP32 ] ──(1s Live Stream)──► [ Partitioned Stream Engine ]
+                                                         │
+                         ┌───────────────────────────────┴───────────────────────────────┐
+                         ▼                                                               ▼
+             [ Hot Path (<1s Alerts) ]                                       [ Dead Letter Queue ]
+              • Temp / Vibration Breach                                       • Bad Schema Isolation
+                         │
+                         ▼
+          [ Workflow Orchestrator: Dagster / Prefect / Airflow ]
+           ├─ Sense Dirty Bronze Partitions
+           ├─ Compact Micro-Batch Files
+           ├─ Enrich Silver Layer with Factory & Shift Metadata
+           ├─ Compute Gold OEE KPIs (Availability × Performance × Quality)
+           └─ Export Live Shift OEE Report (CSV)
+```
 
 ---
 
@@ -24,11 +45,17 @@ A runnable demonstration of a **Real-Time Streaming Ingestion & Workflow-Orchest
 
 ---
 
-## Application Pages
+## What Makes This Demo Unique
 
-1. **Page 1 — Factory Selector:** Choose the Bottle Manufacturing Factory or Bolt & Fastener Factory.
-2. **Page 2 — Live Machines Monitor:** Displays each machine's name, work description, live **Temperature (°C)**, live **Vibration / Shaking (mm/s)**, status, fault controls, and clickable **Machine Photo Popup**.
-3. **Page 3 — Live Bar Charts & Orchestrated Warehouse:** Real-time bar charts (**Temperature**, **Vibration**, **Gold OEE %**), switchable **Dagster / Prefect / Apache Airflow** workflow steps, and **Medallion (`Bronze → Silver → Gold` & `DLQ`)** inspector.
+| Feature | What It Demonstrates |
+| :--- | :--- |
+| **Multi-Factory Switcher** | Switch live between an **Empty PET Bottle Plant** and a **Steel Bolt Works** on the fly. |
+| **Clickable Machine Photo Modal** | Click any machine name (Streamlit) or double-click a row (Node.js) to inspect its photo, work, and live readings. |
+| **Instant Overheat & Vibration Spike** | Injects thermal/vibration faults to trigger real-time alerts and turn live bar charts red above safe thresholds. |
+| **Dead Letter Queue (DLQ)** | Isolates corrupt sensor packets cleanly without crashing ingestion. |
+| **Wi-Fi Outage & Auto-Backfill** | Buffers telemetry locally during edge disconnects and automatically runs an orchestrator backfill on reconnect. |
+| **1-Click Shift Report Export (CSV)** | Download live machine Temperature, Vibration, and Gold OEE KPIs directly from the dashboard. |
+| **Hardware-Ready (`ESP32-REAL-01`)** | Includes [hardware/esp32_iot_sensor.ino](hardware/esp32_iot_sensor.ino) to connect real DHT22 + MPU6050 hardware via `POST /api/ingest`. |
 
 ---
 
@@ -39,3 +66,7 @@ node src/server.js
 ```
 
 Then open **http://localhost:3000** in your browser (or double-click `START_APP.bat` on Windows).
+
+---
+
+Created by **[@feroj07](https://github.com/feroj07)**
