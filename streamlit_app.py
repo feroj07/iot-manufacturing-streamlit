@@ -590,41 +590,38 @@ def show_machine_photo_dialog(machine_id: str) -> None:
 # ==========================================
 if st.session_state.page == "home":
     st.markdown(
-        "<h1 style='text-align:center; margin-bottom:4px;'>Smart Factory IoT Monitor</h1>",
+        "<h1 style='text-align:center; font-size:1.85rem; margin-top:24px; margin-bottom:6px;'>Real-Time Streaming Ingestion &amp; Workflow Orchestration</h1>",
         unsafe_allow_html=True,
     )
     st.markdown(
-        "<p style='text-align:center; font-size:1.05rem; color:#fcd34d;'>Real-Time Streaming Ingestion &amp; Workflow Orchestration — Live Machine Temperature &amp; Vibration</p>",
+        "<p style='text-align:center; font-size:0.98rem; color:#fcd34d; margin-bottom:28px;'>Select a Factory to View Its Machines</p>",
         unsafe_allow_html=True,
     )
-    st.markdown(
-        "<p style='text-align:center; font-size:0.95rem;'>Select a Factory to View Its Machines</p>",
-        unsafe_allow_html=True,
-    )
-    st.write("")
 
-    col1, col2 = st.columns(2, gap="large")
-    with col1:
-        f = FACTORIES["bottle"]
-        st.markdown(
-            f'<div class="factory-card"><h3>{f["name"]}</h3><p>{f["tagline"]}</p><p style="font-size:0.9rem;">3 Core Machines (DRY-01, INJ-02, BLOW-03)</p></div>',
-            unsafe_allow_html=True,
-        )
-        if st.button("Open Bottle Factory →", key="open_bottle", use_container_width=True):
-            init_factory_state("bottle")
-            st.session_state.page = "machines"
-            st.rerun()
+    _, center_col, _ = st.columns([0.6, 3.2, 0.6])
+    with center_col:
+        col1, col2 = st.columns(2, gap="medium")
+        with col1:
+            f = FACTORIES["bottle"]
+            st.markdown(
+                f'<div class="factory-card"><h3>{f["name"]}</h3><p>{f["tagline"]}</p></div>',
+                unsafe_allow_html=True,
+            )
+            if st.button("Open Machines (3) →", key="open_bottle", use_container_width=True):
+                init_factory_state("bottle")
+                st.session_state.page = "machines"
+                st.rerun()
 
-    with col2:
-        f = FACTORIES["bolts"]
-        st.markdown(
-            f'<div class="factory-card"><h3>{f["name"]}</h3><p>{f["tagline"]}</p><p style="font-size:0.9rem;">3 Core Machines (CUT-01, THREAD-02, HEAT-03)</p></div>',
-            unsafe_allow_html=True,
-        )
-        if st.button("Open Bolt Factory →", key="open_bolts", use_container_width=True):
-            init_factory_state("bolts")
-            st.session_state.page = "machines"
-            st.rerun()
+        with col2:
+            f = FACTORIES["bolts"]
+            st.markdown(
+                f'<div class="factory-card"><h3>{f["name"]}</h3><p>{f["tagline"]}</p></div>',
+                unsafe_allow_html=True,
+            )
+            if st.button("Open Machines (3) →", key="open_bolts", use_container_width=True):
+                init_factory_state("bolts")
+                st.session_state.page = "machines"
+                st.rerun()
 
 
 # ==========================================
@@ -668,6 +665,10 @@ elif st.session_state.page == "machines":
         unsafe_allow_html=True,
     )
 
+    if st.session_state.get("open_photo_id"):
+        pid = st.session_state.pop("open_photo_id")
+        show_machine_photo_dialog(pid)
+
     auto_stream = st.toggle("Live Auto-Update Temperature & Vibration (every 1.5s)", value=True)
 
     @st.fragment(run_every=1.5 if auto_stream else None)
@@ -676,37 +677,67 @@ elif st.session_state.page == "machines":
             step_tick()
             run_orchestrator("live_auto_stream")
 
-        rows_html = []
+        st.subheader("Machines — Live Temperature & Vibration (Click any machine name to view its photo)")
+
+        # Table Header Row
+        h1, h2, h3, h4, h5, h6 = st.columns([2.1, 2.6, 1.3, 1.4, 1.2, 1.4])
+        h1.markdown("**Machine Name**")
+        h2.markdown("**Work of the Machine**")
+        h3.markdown("**Temperature (°C)**")
+        h4.markdown("**Vibration (mm/s)**")
+        h5.markdown("**Status**")
+        h6.markdown("**Control**")
+        st.markdown('<hr style="border-color:#324a7d; margin:4px 0 10px 0;">', unsafe_allow_html=True)
+
         for mid, m in st.session_state.machines.items():
             if m["is_hardware_node"] and not m["hardware_live"]:
                 pill = '<span class="pill-muted">HW STANDBY</span>'
             elif not m["running"]:
                 pill = '<span class="pill-muted">STOPPED</span>'
             elif m["temp"] > m["safe_temp_max"] or m["vibration"] > m["safe_vib_max"]:
-                pill = '<span class="pill-danger">HIGH TEMP / VIBRATION</span>'
+                pill = '<span class="pill-danger">HIGH TEMP / VIB</span>'
             else:
                 pill = '<span class="pill-ok">NORMAL</span>'
 
             temp_color = "#ef4444" if m["running"] and m["temp"] > m["safe_temp_max"] else "#fde047"
             vib_color = "#ef4444" if m["running"] and m["vibration"] > m["safe_vib_max"] else "#fde047"
 
-            rows_html.append(
-                f'<tr>'
-                f'<td><strong>{m["name"]}</strong><br><small style="color:#fcd34d;">{mid}</small></td>'
-                f'<td>{m["work"]}</td>'
-                f'<td style="color:{temp_color};"><strong>{m["temp"]} °C</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_temp_max"]}°C</small></td>'
-                f'<td style="color:{vib_color};"><strong>{m["vibration"]} mm/s</strong><br><small style="color:#fcd34d;">Max safe: {m["safe_vib_max"]} mm/s</small></td>'
-                f'<td>{pill}</td>'
-                f'</tr>'
-            )
+            c1, c2, c3, c4, c5, c6 = st.columns([2.1, 2.6, 1.3, 1.4, 1.2, 1.4])
+            with c1:
+                if st.button(f"{m['name']} ({mid})", key=f"row_photo_{mid}", use_container_width=True):
+                    st.session_state.open_photo_id = mid
+                    st.rerun()
+            with c2:
+                st.markdown(f'<div style="font-size:0.88rem;">{m["work"]}</div>', unsafe_allow_html=True)
+            with c3:
+                st.markdown(
+                    f'<div style="color:{temp_color};"><strong>{m["temp"]} °C</strong><br><small style="color:#fcd34d;">Max {m["safe_temp_max"]}°C</small></div>',
+                    unsafe_allow_html=True,
+                )
+            with c4:
+                st.markdown(
+                    f'<div style="color:{vib_color};"><strong>{m["vibration"]} mm/s</strong><br><small style="color:#fcd34d;">Max {m["safe_vib_max"]} mm/s</small></div>',
+                    unsafe_allow_html=True,
+                )
+            with c5:
+                st.markdown(pill, unsafe_allow_html=True)
+            with c6:
+                b_a, b_b = st.columns(2)
+                with b_a:
+                    if st.button("Spike", key=f"spike_{mid}", use_container_width=True):
+                        m["running"] = True
+                        m["fault_ticks"] = 5
+                        step_tick()
+                        run_orchestrator("manual_spike")
+                        st.rerun()
+                with b_b:
+                    if st.button("Stop" if m["running"] else "Start", key=f"toggle_{mid}", use_container_width=True):
+                        m["running"] = not m["running"]
+                        step_tick()
+                        run_orchestrator("toggle_machine")
+                        st.rerun()
 
-        st.subheader("Machines — Live Temperature & Vibration")
-        st.markdown(
-            '<table class="machines-tbl"><thead><tr><th>Machine Name</th><th>Work of the Machine</th><th>Temperature (°C)</th><th>Vibration / Shaking (mm/s)</th><th>Status</th></tr></thead><tbody>'
-            + "".join(rows_html)
-            + '</tbody></table>',
-            unsafe_allow_html=True,
-        )
+            st.markdown('<hr style="border-color:#253966; margin:6px 0 8px 0;">', unsafe_allow_html=True)
 
         if st.session_state.alerts:
             st.subheader("Recent Overheat / Vibration Alerts")
@@ -714,30 +745,6 @@ elif st.session_state.page == "machines":
                 st.error(f"[{alert['time']}] {alert['machineId']} — {alert['message']}")
 
     render_live_machines_section()
-
-    # Machine Photo Popup & Control Panel (1-click opens popup modal just like localhost)
-    st.subheader("Open Machine Photo Popup or Control Machine")
-    cols = st.columns(len(st.session_state.machines))
-    for col, (mid, m) in zip(cols, st.session_state.machines.items()):
-        with col:
-            st.markdown(f"**{mid}**")
-            if st.button("📷 View Photo", key=f"photo_{mid}", use_container_width=True):
-                st.session_state.selected_photo_id = mid
-                st.session_state.photo_modal_open = True
-                show_machine_photo_dialog(mid)
-            if st.button("Spike", key=f"spike_{mid}", use_container_width=True):
-                st.session_state.photo_modal_open = False
-                m["running"] = True
-                m["fault_ticks"] = 5
-                step_tick()
-                run_orchestrator("manual_spike")
-                st.rerun()
-            if st.button("Stop" if m["running"] else "Start", key=f"toggle_{mid}", use_container_width=True):
-                st.session_state.photo_modal_open = False
-                m["running"] = not m["running"]
-                step_tick()
-                run_orchestrator("toggle_machine")
-                st.rerun()
 
 
 # ==========================================
@@ -829,8 +836,8 @@ elif st.session_state.page == "charts":
 
     render_live_charts_section()
 
-    # Extra Fault / DLQ / Wi-Fi Outage Demo Controls
-    b1, b2, b3 = st.columns(3)
+    # Extra Fault / DLQ / Wi-Fi Outage / Shift CSV Report Demo Controls
+    b1, b2, b3, b4 = st.columns(4)
     with b1:
         if st.button("Inject Overheat / Vibration Spike", use_container_width=True):
             first_core = next(mid for mid, m in st.session_state.machines.items() if not m["is_hardware_node"])
@@ -864,3 +871,30 @@ elif st.session_state.page == "charts":
             else:
                 step_tick()
             st.rerun()
+    with b4:
+        kpi_map = {k["machineId"]: k for k in st.session_state.gold_kpis}
+        report_rows = []
+        for mid, m in st.session_state.machines.items():
+            k = kpi_map.get(mid, {})
+            report_rows.append(
+                {
+                    "Factory": active_factory["name"],
+                    "MachineID": mid,
+                    "MachineName": m["name"],
+                    "Temp_C": m["temp"],
+                    "SafeTempMax_C": m["safe_temp_max"],
+                    "Vibration_mms": m["vibration"],
+                    "SafeVibMax_mms": m["safe_vib_max"],
+                    "OEE_Pct": k.get("oeePct", 0.0),
+                    "Availability_Pct": k.get("availabilityPct", 0.0),
+                    "Quality_Pct": k.get("qualityPct", 100.0),
+                }
+            )
+        csv_bytes = pd.DataFrame(report_rows).to_csv(index=False).encode("utf-8")
+        st.download_button(
+            "⬇ Shift Report (CSV)",
+            data=csv_bytes,
+            file_name=f"shift_oee_report_{st.session_state.factory_id}.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )

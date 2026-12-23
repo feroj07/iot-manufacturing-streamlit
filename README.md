@@ -2,9 +2,8 @@
 
 A live demonstration of a **Real-Time Streaming Ingestion & Workflow-Orchestrated Data Warehouse** applied to manufacturing IoT telemetry.
 
-## Live Links
-* **GitHub Repository:** https://github.com/feroj07/iot-manufacturing-streamlit
-* **Live Streamlit Deployment:** `<PASTE_YOUR_STREAMLIT_APP_URL_HERE>` *(e.g. `https://your-app.streamlit.app`)*
+## Live Project Link
+* **Live App:** https://iot-manufacturing-app-heoekcm55bpbhav3u9lqhe.streamlit.app
 
 ---
 
