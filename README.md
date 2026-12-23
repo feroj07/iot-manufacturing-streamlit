@@ -32,12 +32,6 @@ A runnable demonstration of a **Real-Time Streaming Ingestion & Workflow-Orchest
 
 ---
 
-## How to Deploy on Streamlit Community Cloud (Python)
-
-1. Push `streamlit_app.py`, `requirements.txt`, `.streamlit/config.toml`, `public/assets/`, and `README.md` to GitHub.
-2. Go to **https://share.streamlit.io**, click **New app**, select `feroj07/iot-manufacturing-streamlit` (`main`), and set **Main file path** to `streamlit_app.py`.
-3. Click **Deploy!**
-
 ## How to Run Locally (Node.js)
 
 ```bash
